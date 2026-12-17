@@ -5,10 +5,18 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  workflow_dispatch: # Lets you click "Run workflow" manually in GitHub
+  schedule:
+    - cron: '0 22 * * *' # Runs nightly at 2:00 AM Dubai time (22:00 UTC)
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # Keep running other browsers even if one fails
+      matrix:
+        browser: [chromium, firefox, webkit]
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -17,18 +25,21 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: 'pip' # Speeds up installs across runs
 
       - name: Install dependencies
         run: |
           pip install -r requirements.txt
-          playwright install --with-deps chromium
+          playwright install --with-deps ${{ matrix.browser }}
 
-      - name: Run Playwright tests
-        run: pytest playwright_login_test.py --html=report.html --self-contained-html --screenshot=only-on-failure --tracing=retain-on-failure
+      - name: Run Playwright tests (${{ matrix.browser }})
+        run: pytest playwright_login_test.py --browser=${{ matrix.browser }} --html=report-${{ matrix.browser }}.html --self-contained-html --screenshot=only-on-failure --tracing=retain-on-failure
 
-      - name: Upload HTML Report
+      - name: Upload HTML Report (${{ matrix.browser }})
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-html-report
-          path: report.html
+          name: report-${{ matrix.browser }}
+          path: |
+            report-${{ matrix.browser }}.html
+            test-results/
